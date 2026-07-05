@@ -1,4 +1,12 @@
-.PHONY: build test run-agent run-collector run-mockapp clean
+.PHONY: proto build test run-agent run-collector run-mockapp clean
+
+PROTO_DIR := proto
+PROTO_OUT := internal/proto
+
+proto:
+	protoc --go_out=. --go_opt=module=github.com/irfan-iiitr/log-tailer \
+		--go-grpc_out=. --go-grpc_opt=module=github.com/irfan-iiitr/log-tailer \
+		$(PROTO_DIR)/logtail.proto
 
 build:
 	go build -o bin/agent ./cmd/agent

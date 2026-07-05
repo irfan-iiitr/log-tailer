@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package logtail;
+
+option go_package = "github.com/irfan-iiitr/log-tailer/internal/proto";
+
+// LogCollector receives a stream of log lines from agents.
+service LogCollector {
+  rpc StreamLogs(stream LogLine) returns (stream Ack);
+}
+
+message LogLine {
+  string agent_id  = 1;
+  string hostname  = 2;
+  string service   = 3;
+  string level     = 4;
+  string content   = 5;
+  int64  timestamp = 6;
+  int64  seq       = 7;
+}
+
+message Ack {
+  int64 last_seq = 1;
+}

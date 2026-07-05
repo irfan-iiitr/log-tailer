@@ -11,9 +11,6 @@ BUILD_PLAN.md
 # Secrets
 .env
 
-# Generated protobuf
-internal/proto/*.pb.go
-
 # IDE / OS
 .idea/
 .vscode/
