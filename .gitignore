@@ -1,0 +1,21 @@
+# Binaries built by `make build`
+/bin/
+*.exe
+
+# SQLite database files
+*.db
+*.db-wal
+*.db-shm
+BUILD_PLAN.md
+
+# Secrets
+.env
+
+# Generated protobuf
+internal/proto/*.pb.go
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
