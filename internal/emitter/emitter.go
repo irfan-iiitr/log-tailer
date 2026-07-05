@@ -1,19 +1,11 @@
 package emitter
 
 import (
-	"encoding/json"
-	"fmt"
 	"math/rand"
 	"time"
-)
 
-// Entry is a single log event produced by a mock service.
-type Entry struct {
-	Service   string `json:"service"`
-	Level     string `json:"level"`
-	Message   string `json:"message"`
-	Timestamp int64  `json:"timestamp"`
-}
+	"github.com/irfan-iiitr/log-tailer/internal/logentry"
+)
 
 // Emitter generates realistic fake log lines for one named service.
 type Emitter struct {
@@ -30,9 +22,9 @@ func New(service string) *Emitter {
 }
 
 // Generate creates one random log entry with the current timestamp.
-func (e *Emitter) Generate() Entry {
+func (e *Emitter) Generate() logentry.Entry {
 	level := e.pickLevel()
-	return Entry{
+	return logentry.Entry{
 		Service:   e.service,
 		Level:     level,
 		Message:   e.pickMessage(level),
@@ -78,15 +70,4 @@ func (e *Emitter) pickMessage(level string) string {
 		}
 	}
 	return pool[e.rng.Intn(len(pool))]
-}
-
-// FormatPlain returns a traditional single-line log string.
-func FormatPlain(entry Entry) string {
-	ts := time.UnixMilli(entry.Timestamp).Format(time.RFC3339)
-	return fmt.Sprintf("%s [%s] %s: %s", ts, entry.Level, entry.Service, entry.Message)
-}
-
-// FormatJSON returns the entry as a JSON object (one line).
-func FormatJSON(entry Entry) ([]byte, error) {
-	return json.Marshal(entry)
 }

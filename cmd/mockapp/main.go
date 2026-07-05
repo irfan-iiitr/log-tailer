@@ -1,13 +1,14 @@
 // mockapp simulates one or more services that emit logs.
-// Each service runs in its own goroutine and prints to stdout.
-// Later milestones will POST these logs to the agent instead.
+// With --agent set, logs are POSTed to the agent; otherwise they print to stdout.
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,12 +17,14 @@ import (
 	"time"
 
 	"github.com/irfan-iiitr/log-tailer/internal/emitter"
+	"github.com/irfan-iiitr/log-tailer/internal/logentry"
 )
 
 func main() {
 	servicesFlag := flag.String("services", "api,worker,auth", "comma-separated service names to simulate")
 	interval := flag.Duration("interval", 800*time.Millisecond, "time between log lines per service")
 	jsonServices := flag.String("json", "worker", "comma-separated services that emit JSON instead of plain text")
+	agentURL := flag.String("agent", "", "agent ingest URL (e.g. http://localhost:8080/logs); stdout if empty")
 	flag.Parse()
 
 	services := splitTrim(*servicesFlag)
@@ -37,20 +40,26 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	client := &http.Client{Timeout: 5 * time.Second}
+
 	var wg sync.WaitGroup
 	for _, name := range services {
 		wg.Add(1)
 		go func(service string) {
 			defer wg.Done()
-			runEmitter(ctx, service, *interval, jsonSet[service])
+			runEmitter(ctx, client, service, *interval, jsonSet[service], *agentURL)
 		}(name)
 	}
 
-	log.Printf("mockapp started: services=%v interval=%s", services, interval)
+	dest := "stdout"
+	if *agentURL != "" {
+		dest = *agentURL
+	}
+	log.Printf("mockapp started: services=%v interval=%s dest=%s", services, interval, dest)
 	wg.Wait()
 }
 
-func runEmitter(ctx context.Context, service string, interval time.Duration, asJSON bool) {
+func runEmitter(ctx context.Context, client *http.Client, service string, interval time.Duration, asJSON bool, agentURL string) {
 	em := emitter.New(service)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -69,18 +78,47 @@ func runEmitter(ctx context.Context, service string, interval time.Duration, asJ
 			return
 		case <-ticker.C:
 			entry := em.Generate()
+			if agentURL != "" {
+				if err := postLog(ctx, client, agentURL, entry); err != nil {
+					log.Printf("[%s] post error: %v", service, err)
+				}
+				continue
+			}
 			if asJSON {
-				line, err := emitter.FormatJSON(entry)
+				line, err := logentry.MarshalJSON(entry)
 				if err != nil {
 					log.Printf("[%s] encode error: %v", service, err)
 					continue
 				}
 				fmt.Println(string(line))
 			} else {
-				fmt.Println(emitter.FormatPlain(entry))
+				fmt.Println(logentry.FormatPlain(entry))
 			}
 		}
 	}
+}
+
+func postLog(ctx context.Context, client *http.Client, url string, entry logentry.Entry) error {
+	body, err := logentry.MarshalJSON(entry)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusAccepted {
+		return fmt.Errorf("agent returned %s", resp.Status)
+	}
+	return nil
 }
 
 func splitTrim(s string) []string {
